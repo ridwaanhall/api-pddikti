@@ -83,3 +83,17 @@ def test_web_proxy_overview_works() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert "service" in payload
+
+
+def test_every_api_answer_and_the_schema_point_to_the_hosted_terms() -> None:
+    """Callers are told of the terms: a Link header on /api answers and termsOfService in OpenAPI."""
+    from pathlib import Path
+
+    from app.main import TERMS_URL
+
+    link = client.get("/api/").headers.get("Link", "")
+    assert TERMS_URL in link and 'rel="terms-of-service"' in link
+    assert client.get("/api/openapi.json").json()["info"]["termsOfService"] == TERMS_URL
+    root = Path(__file__).resolve().parent.parent
+    assert (root / "HOSTED_API_TERMS.id.md").is_file()
+    assert "the Indonesian version governs" in (root / "HOSTED_API_TERMS.md").read_text()

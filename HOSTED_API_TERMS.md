@@ -3,6 +3,9 @@
 This file describes service terms for using the hosted API endpoint.
 These terms are separate from the source-code license in LICENSE.
 
+An Indonesian version is in [HOSTED_API_TERMS.id.md](HOSTED_API_TERMS.id.md). If the two
+differ, the Indonesian version governs.
+
 ## Independence and non-affiliation
 
 Sivitas API is an independent, community-maintained project. It is not affiliated with,
@@ -94,6 +97,12 @@ the purpose, and with or without permission:
 - do not collect it in bulk, keep a copy of it, or publish or sell it as a dataset;
 - show a person's data only where they or a legitimate purpose call for it, and remove it
   when they ask.
+
+**If the data is about you.** Sivitas API keeps no copy of it: every answer is fetched
+from PDDikti when it is asked for and is not stored. To correct or remove your record, ask
+your institution, which reports it to PDDikti; this service then shows the change. For any
+question about how this service handles your data, write to <founder@rone.dev>; we answer
+within three business days.
 
 ## Contact
 

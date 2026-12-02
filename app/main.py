@@ -16,6 +16,9 @@ from app.web.router import router as web_router
 settings = get_settings()
 
 
+# The hosted terms, linked from the OpenAPI document and from every /api answer, so a caller is told of them.
+TERMS_URL = "https://github.com/ridwaanhall/api-pddikti/blob/main/HOSTED_API_TERMS.md"
+
 app = FastAPI(
     debug=settings.debug,
     title=settings.brand_name,
@@ -25,6 +28,7 @@ app = FastAPI(
         f"{settings.disclaimer}"
     ),
     version=settings.api_version,
+    terms_of_service=TERMS_URL,
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url="/api/redoc",
