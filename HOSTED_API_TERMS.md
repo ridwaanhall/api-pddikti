@@ -46,9 +46,54 @@ Powered by Sivitas API, data sourced from PDDikti, maintained by <maintainer> / 
 2. If you use, copy, or modify this source code, licensing obligations are governed by
    LICENSE (GNU AGPL v3.0).
 
-3. Monetization policy for hosted API access and derivative services should be interpreted
-   as an operator policy of the hosted service, not as a modification of the AGPL text.
-   Contact the maintainer for commercial permissions.
+3. These service terms are an operator policy for the hosted API. They do not modify the
+   AGPL text, and they do not limit what LICENSE allows you to do with the source code,
+   including running your own copy.
+
+## Use: free, and not for profit
+
+The hosted API, like every service RoneAI hosts, is free, and no RoneAI project charges
+anyone. In return, it is for use that does not make a profit from it.
+
+**Allowed without asking**, with the required credit line shown:
+
+- personal projects, student and thesis work, research and teaching;
+- tools for a campus, a student body or a community that charge nothing;
+- donations or tips that only pay a project's running costs, as long as they do not buy
+  any access, feature or reward.
+
+**Needs written permission from RoneAI:**
+
+- selling the data, access to it, or a product built on it (paid apps, bots,
+  subscriptions, paid tiers);
+- advertising in an app, website or bot that shows the data;
+- paid services built on it, such as paid checking of degrees or of a person's records;
+- buying and selling of any kind through it.
+
+**How to ask.** Write to <hello@rone.dev> with the project's name, what it does, how it
+earns money, and roughly how many requests a day it will send. We answer within three
+business days, and asking costs nothing. Permission is given in writing, for the project
+it names, and may carry conditions. We may withdraw it with 30 days' notice, or at once if
+its conditions are broken.
+
+**If these terms are broken**, we may block the traffic or ask for the use to stop or be
+removed. We usually write first.
+
+**Plans for 2027.** Paid plans that allow commercial use are planned for 2027. Free use as
+described here stays, and any change to its limits will be announced in advance.
+
+## Personal data
+
+The data names real people: students and lecturers. It is public at its source, but that
+does not make every use of it lawful. Under Indonesia's Personal Data Protection Law
+(Law 27/2022), whoever uses it in their own project is responsible for that use. Whatever
+the purpose, and with or without permission:
+
+- do not use it to profile, track, harass or contact individuals, or to make decisions
+  about a person on the data alone;
+- do not collect it in bulk, keep a copy of it, or publish or sell it as a dataset;
+- show a person's data only where they or a legitimate purpose call for it, and remove it
+  when they ask.
 
 ## Contact
 
@@ -58,5 +103,6 @@ Powered by Sivitas API, data sourced from PDDikti, maintained by <maintainer> / 
 - Security reports: <founder@rone.dev> — see <https://rone.dev/security>
 - Website: <https://rone.dev>
 
-Site-wide terms, including the position on non-affiliation and takedown, are at
-<https://rone.dev/terms>. Where this document is more specific, it governs.
+Site-wide terms, including non-affiliation, takedown, liability, governing law (the
+Republic of Indonesia) and how changes are made, are at <https://rone.dev/terms>. Where
+this document is more specific, it governs.
