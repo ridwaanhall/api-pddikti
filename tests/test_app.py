@@ -119,10 +119,12 @@ def test_a_removed_record_is_gone_from_its_page_and_every_list(monkeypatch) -> N
         assert response.json()["credit"] == REQUIRED_CREDIT
 
 
-def test_uv_lock_stays_in_the_format_fastapi_cloud_reads() -> None:
-    """FastAPI Cloud failed every deploy from 9 Nov 2026 after Dependabot wrote uv.lock as
-    `revision = 5`. Keep `revision = 3`: after a dependency bump, set the line back and run `uv lock`."""
+def test_python_is_pinned_to_a_version_with_ready_made_wheels() -> None:
+    """FastAPI Cloud failed every deploy from 9 Nov 2026: it picked the newest Python the project
+    allowed (3.15), for which uvloop, pydantic-core, fastar and rignore had no wheels, and compiling
+    uvloop failed on the build image. Keep Python pinned below 3.15 until those wheels exist."""
     from pathlib import Path
 
-    head = (Path(__file__).resolve().parent.parent / "uv.lock").read_text().splitlines()[:3]
-    assert "revision = 3" in head
+    root = Path(__file__).resolve().parent.parent
+    assert (root / ".python-version").read_text().strip() == "3.14"
+    assert 'requires-python = ">=3.12,<3.15"' in (root / "pyproject.toml").read_text()
