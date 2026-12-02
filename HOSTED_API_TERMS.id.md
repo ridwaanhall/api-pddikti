@@ -106,8 +106,10 @@ bertanggung jawab atas pemakaian itu. Apa pun tujuannya, dengan atau tanpa izin:
 **Jika data itu tentang Anda.** Sivitas API tidak menyimpan salinannya: setiap jawaban
 diambil dari PDDikti saat diminta dan tidak disimpan. Untuk memperbaiki atau menghapus data
 Anda, hubungi kampus Anda, yang melaporkannya ke PDDikti; layanan ini lalu menampilkan
-perubahannya. Untuk pertanyaan apa pun tentang cara layanan ini menangani data Anda, kirim
-email ke <founder@rone.dev>; kami menjawab dalam tiga hari kerja.
+perubahannya. Anda juga dapat meminta kami berhenti menampilkan data Anda lewat layanan ini:
+kirim email ke <founder@rone.dev> beserta tautannya, dan kami menghapusnya dari halamannya,
+hasil pencarian, dan daftar dalam tiga hari kerja, tanpa biaya. Untuk pertanyaan lain tentang
+cara layanan ini menangani data Anda, kirim email ke alamat yang sama.
 
 ## Kontak
 

@@ -100,9 +100,11 @@ the purpose, and with or without permission:
 
 **If the data is about you.** Sivitas API keeps no copy of it: every answer is fetched
 from PDDikti when it is asked for and is not stored. To correct or remove your record, ask
-your institution, which reports it to PDDikti; this service then shows the change. For any
-question about how this service handles your data, write to <founder@rone.dev>; we answer
-within three business days.
+your institution, which reports it to PDDikti; this service then shows the change. You can
+also ask us to stop showing your record through this service: write to <founder@rone.dev>
+with a link to it, and we remove it from its page, search results and lists within three
+business days, at no cost. For any other question about how this service handles your data,
+write to the same address.
 
 ## Contact
 

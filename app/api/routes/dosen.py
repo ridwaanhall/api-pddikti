@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter
 from fastapi import Path
 
-from app.api.common import api_client, as_json
+from app.api.common import api_client, as_json, is_removed, removed_record
 
 
 router = APIRouter(tags=["dosen"])
@@ -24,6 +24,8 @@ DosenIdParam = Annotated[
     description="Return profile and identity information for a lecturer.",
 )
 def dosen_profile(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/profile", id_dosen))
 
 
@@ -33,6 +35,8 @@ def dosen_profile(id_dosen: DosenIdParam):
     description="Return formal education history records for a lecturer.",
 )
 def dosen_riwayat_pendidikan(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/study-history", id_dosen))
 
 
@@ -42,6 +46,8 @@ def dosen_riwayat_pendidikan(id_dosen: DosenIdParam):
     description="Return historical teaching assignments for a lecturer.",
 )
 def dosen_riwayat_mengajar(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/teaching-history", id_dosen))
 
 
@@ -51,6 +57,8 @@ def dosen_riwayat_mengajar(id_dosen: DosenIdParam):
     description="Return research portfolio entries for a lecturer.",
 )
 def dosen_portofolio_penelitian(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/portofolio/penelitian", id_dosen))
 
 
@@ -60,6 +68,8 @@ def dosen_portofolio_penelitian(id_dosen: DosenIdParam):
     description="Return community service portfolio entries for a lecturer.",
 )
 def dosen_portofolio_pengabdian(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/portofolio/pengabdian", id_dosen))
 
 
@@ -69,6 +79,8 @@ def dosen_portofolio_pengabdian(id_dosen: DosenIdParam):
     description="Return published works and output portfolio entries for a lecturer.",
 )
 def dosen_portofolio_karya(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/portofolio/karya", id_dosen))
 
 
@@ -78,6 +90,8 @@ def dosen_portofolio_karya(id_dosen: DosenIdParam):
     description="Return patent portfolio entries for a lecturer.",
 )
 def dosen_portofolio_paten(id_dosen: DosenIdParam):
+    if is_removed(id_dosen):
+        return removed_record()
     return as_json(api_client.get_with_keyword("dosen/portofolio/paten", id_dosen))
 
 
