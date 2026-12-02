@@ -7,7 +7,7 @@ authors = [
     { name = "RoneAI", email = "founder@rone.dev" },
 ]
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.15"
 dependencies = [
     "curl-cffi>=0.16.2",
     "fastapi[standard]>=0.116.1",
