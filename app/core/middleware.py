@@ -108,4 +108,9 @@ class SEOHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         if request.url.path.startswith("/api"):
             response.headers.setdefault("X-Project-Credit", header_credit)
+            # Notice of the hosted terms on every API answer (RFC 8288 link relation).
+            response.headers.setdefault(
+                "Link",
+                '<https://github.com/ridwaanhall/api-pddikti/blob/main/HOSTED_API_TERMS.md>; rel="terms-of-service"',
+            )
         return response

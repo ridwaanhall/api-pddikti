@@ -147,5 +147,9 @@ uv run fastapi dev app/main.py
   redistributing this source code.
 - Rules for use of the hosted API are described separately as service terms in
   `HOSTED_API_TERMS.md`, not as source-code license obligations.
-- If you need attribution, commercial-use, or other usage guidance for the hosted service,
-  consult the API operator's terms or contact the maintainer.
+- The hosted API is free and not for profit: personal, student, research and campus projects
+  are fine with the required credit line; selling, ads, paid services and trading need written
+  permission from RoneAI (<hello@rone.dev>) until paid plans open in 2027. The data names real
+  people, so it must never be used to profile or contact individuals, collected in bulk, or sold.
+  The full rules are in `HOSTED_API_TERMS.md` (Indonesian: `HOSTED_API_TERMS.id.md`, which
+  governs if the two differ). Every `/api` answer links to them in a `Link` header.
