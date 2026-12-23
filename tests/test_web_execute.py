@@ -148,3 +148,50 @@ def test_overview_reports_upstream_configuration() -> None:
     payload: dict[str, Any] = client.get("/api/").json()
     assert payload["upstream"]["primary"]["configured"] is True
     assert payload["upstream"]["primary"]["requires_credentials"] is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/web/%2e%2e/robots.txt",
+        "/web/%2e%2e/web/%2e%2e/robots.txt",
+        "/web/search/%2e%2e/%2e%2e/robots.txt",
+        "/web/search/pt/%2e/",
+    ],
+)
+def test_proxy_cannot_leave_the_api_prefix(path) -> None:
+    """Dot segments would be collapsed into a request for any route the app mounts."""
+    assert client.get(path).status_code == 400
+
+
+def test_proxy_keeps_reserved_characters_in_the_path(upstream) -> None:
+    """An encoded '?' belongs to the keyword; it must not start a query string."""
+    assert client.get("/web/search/pt/a%3Fb=c/").status_code == 200
+    assert upstream.call_args.args[0] == "pencarian/pt/a%3Fb=c"
+
+
+def test_execute_rejects_dot_segments(upstream) -> None:
+    operation_id = next(oid for oid in _operation_ids("pt") if "pt_prodi" in oid)
+    response = client.post(
+        "/web/execute",
+        json={
+            "operation_id": operation_id,
+            "group": "pt",
+            "params": {"id_pt": "..", "id_thsmt": ".."},
+        },
+    )
+    assert response.status_code == 400
+    upstream.assert_not_called()
+
+
+def test_execute_treats_a_url_as_plain_text(upstream) -> None:
+    operation_id = next(oid for oid in _operation_ids("search") if "search_pt" in oid)
+    client.post(
+        "/web/execute",
+        json={
+            "operation_id": operation_id,
+            "group": "search",
+            "params": {"keyword": "http:evil.test"},
+        },
+    )
+    assert upstream.call_args.args[0] == "pencarian/pt/http%3Aevil.test"
