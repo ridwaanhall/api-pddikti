@@ -305,16 +305,26 @@ class ExecuteRequest(BaseModel):
 async def _dispatch_internal(
     request: Request,
     method: str,
-    api_target: str,
+    api_path: str,
     params: dict[str, str] | None = None,
     json_body: Any = None,
 ) -> httpx.Response:
-    """Re-enter this same app over ASGI, without a network round trip."""
+    """Re-enter this same app over ASGI, without a network round trip.
+
+    `api_path` is an already percent-encoded path below `/api/`. The host and prefix are
+    fixed here, and dot segments are refused because httpx collapses them, which would
+    let a caller climb out of `/api/` into any other route the app mounts.
+    """
+    if any(segment in {".", ".."} for segment in api_path.split("/")):
+        raise HTTPException(status_code=400, detail="Invalid path")
+
     transport = httpx.ASGITransport(app=request.app)
     async with httpx.AsyncClient(
-        transport=transport, base_url="http://local", timeout=PROXY_TIMEOUT
+        transport=transport, timeout=PROXY_TIMEOUT
     ) as client:
-        return await client.request(method, api_target, params=params, json=json_body)
+        return await client.request(
+            method, f"http://local/api/{api_path}", params=params, json=json_body
+        )
 
 
 def _passthrough(proxied: httpx.Response) -> Response:
@@ -369,7 +379,11 @@ async def web_execute(request: Request, payload: ExecuteRequest):
         raise HTTPException(status_code=422, detail="Unresolved path parameters")
 
     proxied = await _dispatch_internal(
-        request, operation["method"], api_target, query, payload.body
+        request,
+        operation["method"],
+        api_target.removeprefix("/api/"),
+        query,
+        payload.body,
     )
     return _passthrough(proxied)
 
@@ -383,9 +397,11 @@ async def web_api_proxy(request: Request, forward_path: str):
     if normalized in {"", "web"}:
         raise HTTPException(status_code=404, detail="Not Found")
 
-    api_target = "/api/" if normalized in {"api-overview", "api-overview/"} else f"/api/{forward_path}"
+    # Starlette hands over the decoded path, so it is encoded again: otherwise a '?' or '#'
+    # typed as part of a keyword would be read as URL syntax.
+    api_path = "" if normalized == "api-overview" else quote(forward_path, safe="/=")
 
-    proxied = await _dispatch_internal(request, "GET", api_target, dict(request.query_params))
+    proxied = await _dispatch_internal(request, "GET", api_path, dict(request.query_params))
 
     return _passthrough(proxied)
 

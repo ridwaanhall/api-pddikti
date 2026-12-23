@@ -283,10 +283,17 @@ class APIClient:
             and len(payload["data"]) > 32
         )
 
-    def _decrypt(self, ciphertext: str, referer: str | None = None) -> Any:
-        """Exchange an encrypted payload for plaintext JSON via the decrypt endpoint."""
+    def _decrypt(
+        self, ciphertext: str, referer: str | None = None
+    ) -> tuple[Any, str | None]:
+        """Exchange an encrypted payload for plaintext JSON via the decrypt endpoint.
+
+        Returns `(data, None)` on success and `(None, reason)` on failure. The reason is
+        shown to API callers, so it is only ever built from our own fixed strings and
+        never from an exception's text, which could carry hosts or other internals.
+        """
         if not self.decrypt_url:
-            raise RuntimeError("no decrypt endpoint configured")
+            return None, "no decrypt endpoint configured"
 
         # Matches the browser exactly: */* accept, text/plain body, origin set, and no
         # x-user-ip (the site does not send it on this call).
@@ -310,7 +317,7 @@ class APIClient:
 
             if response.status_code < 400:
                 try:
-                    return response.json()
+                    return response.json(), None
                 except ValueError:
                     reasons.append("invalid json")
                     continue
@@ -318,7 +325,7 @@ class APIClient:
 
         # Carry the reason out: a generic "decryption failed" hides whether this was a
         # block, a timeout, or a misconfiguration.
-        raise RuntimeError("; ".join(reasons) or "unknown error")
+        return None, "; ".join(reasons)
 
     # ------------------------------------------------------------------ responses
 
@@ -341,9 +348,8 @@ class APIClient:
             return payload
 
         # Second leg of the two-step flow: the first response carried ciphertext.
-        try:
-            decrypted = self._decrypt(payload["data"], referer)
-        except RuntimeError as exc:
+        decrypted, failure = self._decrypt(payload["data"], referer)
+        if failure is not None:
             return {
                 "code": 502,
                 "error": "Decryption failed",
@@ -351,7 +357,7 @@ class APIClient:
                     "The external API returned an encrypted payload that could not be "
                     "decrypted. Please try again later."
                 ),
-                "decrypt_failure": str(exc),
+                "decrypt_failure": failure,
                 "transport": self.transport_name,
             }
         # Re-wrap so encrypted and plain endpoints share one response shape.
