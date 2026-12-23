@@ -46,101 +46,50 @@
             const name = field.dataset.paramName;
             const value = (field.value || "").trim();
             if (!value) {
-                if (field.dataset.paramIn === "path") missing.push(name);
-                return;
+                missing.push(name);
+            } else {
+                params[name] = value;
             }
-            params[name] = value;
         });
 
         return { params, missing };
     }
 
-    function readBody(form) {
-        const field = form.querySelector("[data-request-body]");
-        if (!field || !field.value.trim()) return { body: null, error: null };
-        const parsed = parseJson(field.value.trim());
-        if (parsed === undefined) return { body: null, error: "Request body must be valid JSON." };
-        return { body: parsed, error: null };
-    }
-
     /** The public URL a third party would call. Used for snippets only, never for fetch. */
     function publicUrl(form, params) {
-        let path = form.dataset.apiPath.replace(/^\/api/, "");
-        const query = new URLSearchParams();
-
-        form.querySelectorAll("[data-param-name]").forEach((field) => {
-            const name = field.dataset.paramName;
-            const value = params[name];
-            if (!value) return;
-            if (field.dataset.paramIn === "path") {
-                path = path.replace("{" + name + "}", encodeURIComponent(value));
-            } else {
-                query.append(name, value);
-            }
-        });
-
-        const qs = query.toString();
-        return API_BASE + path + (qs ? "?" + qs : "");
+        const path = Object.entries(params).reduce(
+            (result, [name, value]) => result.replace("{" + name + "}", encodeURIComponent(value)),
+            form.dataset.apiPath.replace(/^\/api/, ""),
+        );
+        return API_BASE + path;
     }
 
     /* -------------------------------------------------------------------- snippets */
 
-    function buildSnippet(language, method, url, body) {
-        const bodyText = body ? JSON.stringify(body, null, 4) : null;
-
-        if (language === "python") {
-            return [
-                "import requests",
-                "",
-                ...(bodyText ? ["payload = " + bodyText, ""] : []),
-                'url = "' + url + '"',
-                'headers = {"accept": "application/json"}',
-                'response = requests.request("' +
-                    method +
-                    '", url, headers=headers' +
-                    (bodyText ? ", json=payload" : "") +
-                    ")",
-                "print(response.json())",
-            ].join("\n");
-        }
-
-        if (language === "javascript") {
-            return [
-                ...(bodyText ? ["const payload = " + bodyText + ";", ""] : []),
-                'const response = await fetch("' + url + '", {',
-                '    method: "' + method + '",',
-                '    headers: { accept: "application/json"' +
-                    (bodyText ? ', "content-type": "application/json"' : "") +
-                    " },",
-                ...(bodyText ? ["    body: JSON.stringify(payload),"] : []),
-                "});",
-                "const data = await response.json();",
-                "console.log(data);",
-            ].join("\n");
-        }
-
-        if (language === "php") {
-            return [
-                "<?php",
-                '$ch = curl_init("' + url + '");',
-                'curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "' + method + '");',
-                "curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);",
-                'curl_setopt($ch, CURLOPT_HTTPHEADER, ["accept: application/json"]);',
-                "$response = curl_exec($ch);",
-                "curl_close($ch);",
-                "echo $response;",
-            ].join("\n");
-        }
-
-        return [
-            "curl -X '" + method + "' \\",
-            "    '" + url + "' \\",
-            "    -H 'accept: application/json'" + (bodyText ? " \\" : ""),
-            ...(bodyText
-                ? ["    -H 'content-type: application/json' \\", "    -d '" + JSON.stringify(body) + "'"]
-                : []),
-        ].join("\n");
-    }
+    const SNIPPETS = {
+        curl: (url) => ["curl '" + url + "' \\", "    -H 'accept: application/json'"],
+        python: (url) => [
+            "import requests",
+            "",
+            'url = "' + url + '"',
+            'response = requests.get(url, headers={"accept": "application/json"})',
+            "print(response.json())",
+        ],
+        javascript: (url) => [
+            'const response = await fetch("' + url + '", {',
+            '    headers: { accept: "application/json" },',
+            "});",
+            "const data = await response.json();",
+            "console.log(data);",
+        ],
+        php: (url) => [
+            "<?php",
+            '$ch = curl_init("' + url + '");',
+            "curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);",
+            'curl_setopt($ch, CURLOPT_HTTPHEADER, ["accept: application/json"]);',
+            "echo curl_exec($ch);",
+        ],
+    };
 
     /* ------------------------------------------------------------- readable render */
 
@@ -323,13 +272,7 @@
         const form = partOf(card, "form");
         const language = partOf(card, "language").value;
         const { params } = collectFields(form);
-        const { body } = readBody(form);
-        partOf(card, "snippet").textContent = buildSnippet(
-            language,
-            form.dataset.method,
-            publicUrl(form, params),
-            body,
-        );
+        partOf(card, "snippet").textContent = SNIPPETS[language](publicUrl(form, params)).join("\n");
     }
 
     /* -------------------------------------------------------------------- execute */
@@ -352,13 +295,6 @@
             return;
         }
 
-        const { body, error: bodyError } = readBody(form);
-        if (bodyError) {
-            errorBox.hidden = false;
-            errorBox.textContent = bodyError;
-            return;
-        }
-
         button.disabled = true;
         button.textContent = "Executing";
         const startedAt = performance.now();
@@ -371,7 +307,6 @@
                     operation_id: form.dataset.operationId,
                     group: form.dataset.group,
                     params: params,
-                    body: body,
                 }),
             });
 
@@ -435,7 +370,7 @@
             return;
         }
         const card = cardOf(event.target);
-        if (card && event.target.matches("[data-param-name], [data-request-body]")) {
+        if (card && event.target.matches("[data-param-name]")) {
             refreshSnippet(card);
         }
     });

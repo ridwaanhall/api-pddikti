@@ -9,15 +9,23 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-    "curl-cffi>=0.16.2",
-    "fastapi[standard]>=0.116.1",
-    "requests>=2.33.0",
+    "cryptography>=51.0.1",
+    "curl-cffi>=0.17.1",
+    "fastapi[standard]>=0.168.4",
+    "httpx2>=2.18.1",
+    "pydantic-settings>=2.16.4",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.0.3",
+    "pytest>=9.2.0",
 ]
+
+[tool.fastapi]
+entrypoint = "app.main:app"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
 
 [tool.uv]
 package = false

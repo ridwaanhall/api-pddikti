@@ -1,5 +1,6 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter
-from datetime import datetime, timezone
 
 from app.api.common import settings
 
@@ -15,7 +16,7 @@ router = APIRouter(tags=["overview"])
 def api_overview():
     public_base_url = settings.public_base_url
     api_base_url = f"{public_base_url}/api"
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
     documentation = {
         "overview": f"{api_base_url}/",
@@ -87,7 +88,7 @@ def api_overview():
             "message": "API overview retrieved successfully.",
         },
         "credit": settings.required_credit_line,
-        "disclaimer": settings.disclaimer,
+        "disclaimer": settings.disclaimer_text,
         "service": service,
         "availability": availability,
         "upstream": upstream,
@@ -95,17 +96,3 @@ def api_overview():
         "support": support,
         "alternative_endpoints": alternatives,
     }
-
-
-ENDPOINT_GROUP = {
-    "id": "overview",
-    "label": "Overview",
-    "description": "Service metadata and health context.",
-    "endpoints": [
-        {
-            "method": "GET",
-            "path": "/api/",
-            "summary": "API overview",
-        }
-    ],
-}

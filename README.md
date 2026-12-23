@@ -18,83 +18,49 @@ community.
 > represent the data source and would like something changed or taken down, contact the
 > maintainer and it will be actioned.
 
-## Configuration
+## Status
 
-**No upstream, deployment, or third-party host is hardcoded in this repository.** Every URL
-is read from the environment at startup, so the source can be published without disclosing
-which services a deployment talks to.
+**December 2026: the data endpoints return no data.** The source has withdrawn the open API
+this project reads, so every data endpoint currently answers `404`. The overview, docs and
+playground pages work.
 
-Copy `.env.example` to `.env` and fill it in. The three values the API needs in order to
-return data at all are:
+## Quick start
 
-| Variable | Purpose |
-| --- | --- |
-| `UPSTREAM_BASE_URL` | Base that entity paths are appended to |
-| `UPSTREAM_ORIGIN` | Origin/referer sent with upstream requests |
-| `UPSTREAM_DECRYPT_URL` | Endpoint that exchanges an encrypted payload for JSON |
+Requires [uv](https://docs.astral.sh/uv/). It installs the right Python version by itself.
 
-Anything left blank disables the feature that needs it rather than failing at boot. `GET
-/api/` reports which upstreams a running deployment actually resolved, so a misconfigured
-environment is diagnosable without reading logs.
+```bash
+cp .env.example .env      # then fill in the four upstream values below
+uv sync
+uv run fastapi dev        # http://127.0.0.1:8000
+```
 
-See `.env.example` for the full annotated surface, including branding, the optional
-authenticated fallback upstream, caller-IP forwarding, support links, and analytics.
-
-### Getting past upstream bot protection
-
-The upstream sits behind an edge that fingerprints the **TLS handshake**, not just the
-request headers. A plain Python HTTP client is rejected from datacenter IP ranges even
-when every header is byte-identical to a browser, which is why a deployment can return
-`403` while the same code works from a laptop.
-
-Two things address this:
-
-1. **Header parity** — the client sends the complete browser header set: the full
-   `sec-ch-ua-*` client-hint family, `accept-encoding`, `accept-language`, `priority`,
-   `dnt`, `sec-fetch-*`, and a contextual `referer`. It deliberately does *not* send
-   `X-Forwarded-For` or `X-Real-IP`, because no browser does and a client-supplied
-   forwarding header reads as proxy spoofing.
-2. **TLS impersonation** — `UPSTREAM_IMPERSONATE=chrome` (the default) makes the
-   client perform a real Chrome handshake via `curl_cffi`. This is the part that
-   actually gets a datacenter IP through. Set it to `none` to opt out.
-
-When a request still fails, the error body names the cause rather than hiding it:
-`upstreams_tried` lists each base and why it failed, `decrypt_failure` gives the reason
-the second leg failed, and `transport` reports which HTTP stack was used.
+Run the tests with `uv run pytest`. They are offline and do not read `.env`.
 
 ## Endpoints
 
-Set `PUBLIC_BASE_URL` to your deployment, then:
+| Path | What it serves |
+| --- | --- |
+| `/` | Landing page |
+| `/web` | Interactive playground |
+| `/api/` | Service metadata, availability and upstream status |
+| `/api/docs`, `/api/redoc` | Swagger UI and ReDoc |
+| `/api/openapi.json` | OpenAPI schema |
 
-- API Root — `/api/` (service metadata, upstream status, disclaimer)
-- Swagger UI — `/api/docs`
-- ReDoc — `/api/redoc`
-- Interactive Web Playground — `/web`
-- OpenAPI schema — `/api/openapi.json`
+The data endpoints are grouped by domain, 44 in total. `/api/docs` lists them all.
 
-## About This Project
-
-- Modular FastAPI routing by domain (`search`, `pt`, `prodi`, `dosen`, `mhs`, `stats`,
-  `prodi-bidang-ilmu`)
-- OpenAPI documentation with Swagger and ReDoc
-- Interactive `/web` explorer with route groups, endpoint detail views, and live testing
-- Availability gating and service metadata for traffic management
-- SEO-ready landing and endpoint discovery pages
-
-### Privacy in the web playground
-
-Executing a request from `/web` does **not** put your input in a URL. The playground POSTs
-to a single internal endpoint with parameters in the request body, so what you type never
-reaches the address bar, the browser's network log, or server access logs. The copy-paste
-code snippets still show the real public URL, because that is what a caller needs.
-
-## Example Request
+| Prefix | Data |
+| --- | --- |
+| `/api/search/` | Keyword search, across everything or one kind of record |
+| `/api/pt/` | Universities: profile, study programs, ratios, tuition, facilities, logo |
+| `/api/prodi/` | Study programs: profile, headcount, tuition, lecturers by semester |
+| `/api/dosen/` | Lecturers: profile, education, teaching, research and other portfolios |
+| `/api/mhs/` | Students: profile and academic status |
+| `/api/stats/` | National totals |
+| `/api/prodi-bidang-ilmu/` | Study programs by field |
 
 ```bash
-curl "$PUBLIC_BASE_URL/api/search/all/informatika/"
+curl "http://127.0.0.1:8000/api/search/all/informatika/"
 ```
-
-### Example Response Shape
 
 ```json
 {
@@ -109,28 +75,60 @@ curl "$PUBLIC_BASE_URL/api/search/all/informatika/"
 }
 ```
 
-## Service Availability Behavior
+### Errors
 
-When traffic protection is active, non-overview API endpoints may return a temporary
-limitation response (`HTTP 503`) with guidance to retry later. The API overview endpoint
-remains available as the primary status source.
+Errors carry `code`, `error`, `message` and `credit`. `code` matches the HTTP status.
 
-## Development
+| Status | Meaning |
+| --- | --- |
+| `404`, other `4xx` | The source answered with this status |
+| `408` | The source did not answer in time |
+| `410` | The record was removed at the person's request |
+| `502` | The source's answer could not be read or decrypted; see `decrypt_failure` |
+| `503` | The source is unreachable (see `upstreams_tried`), not configured, or the API is switched off |
+
+The source's own error text is never passed on, because it can name internal endpoints.
+
+## Configuration
+
+Every setting is an environment variable, documented in `.env.example`. A blank variable
+means "use the default". The API needs these four to return data:
+
+| Variable | Purpose |
+| --- | --- |
+| `UPSTREAM_BASE_URL` | Base URL that the endpoint paths are appended to |
+| `UPSTREAM_ORIGIN` | Origin and referer sent with upstream requests |
+| `UPSTREAM_DECRYPT_URL` | Endpoint that exchanges an encrypted payload for JSON |
+| `UPSTREAM_ROUTES_KEY` | Key that decrypts the endpoint paths |
+
+`GET /api/` reports which upstreams a running deployment has configured.
+
+### The source's endpoints are not in this repository
+
+Hosts are read from the environment. Endpoint paths are in `app/services/upstream_routes.enc`,
+encrypted with `UPSTREAM_ROUTES_KEY`, and the code refers to them by name only. Without the
+key, the app still runs and the data endpoints answer `503`.
+
+To change a path, with the key set in `.env`:
 
 ```bash
-uv sync --group dev
-uv run pytest
-uv run fastapi dev app/main.py
+uv run python -m scripts.upstream_routes decrypt   # writes upstream_routes.json (git-ignored)
+uv run python -m scripts.upstream_routes encrypt   # encrypts it and deletes the JSON
 ```
+
+To start with your own routes, run `uv run python -m scripts.upstream_routes new-key`, put the
+key in `.env`, write `upstream_routes.json`, and run `encrypt`.
+
+## Privacy in the web playground
+
+The playground sends what you type in the body of a request to `/web/execute`, so it never
+reaches the address bar or a server access log. The copy-paste snippets do show the public
+URL, because that is what a caller needs.
 
 ## Stack
 
-- FastAPI
-- Starlette
-- Requests (fallback HTTP transport)
-- curl_cffi (primary HTTP transport, browser TLS impersonation)
-- httpx
-- uv (dependency and lock management)
+FastAPI, pydantic-settings, curl_cffi for upstream requests, httpx2 for the playground's
+in-process calls, cryptography for the encrypted routes, and uv for dependencies.
 
 ## Source Code License
 

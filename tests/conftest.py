@@ -1,30 +1,72 @@
-from pathlib import Path
+"""Predictable, offline configuration for every test.
+
+`.env` is not read, and the upstream routes are placeholders: the real ones are encrypted
+and must not appear here either (see `app/services/upstream_routes.py`).
+"""
+
 import os
-import sys
+
+import pytest
 
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+os.environ.update(
+    {
+        "PUBLIC_BASE_URL": "https://api.example.test",
+        "API_AVAILABILITY": "true",
+        "UPSTREAM_ORIGIN": "https://upstream.example.test",
+        "UPSTREAM_BASE_URL": "https://upstream.example.test/base",
+        "UPSTREAM_DECRYPT_URL": "https://upstream.example.test/exchange",
+        "IP_LOOKUP_URL": "https://ip.example.test/",
+        "ALTERNATIVE_BASE_URL": "https://alt.example.test",
+        "SUPPORT_EMAIL": "support@example.test",
+    }
+)
+
+from app.core.config import Settings  # noqa: E402
 
 
-# Runtime env vars for predictable test configuration.
-os.environ.setdefault("SECRET_KEY", "test-secret")
-os.environ.setdefault("DEBUG", "false")
-os.environ.setdefault("PUBLIC_BASE_URL", "https://api.example.test")
-os.environ.setdefault("API_KEY", "test-api-key")
-os.environ.setdefault("API_AVAILABILITY", "true")
-os.environ.setdefault("API_VERSION", "4.0.0")
-os.environ.setdefault("LAST_UPDATE", "2026-05-29T00:00:00+07:00")
-os.environ.setdefault("API_TIMEOUT", "8")
+Settings.model_config["env_file"] = None
 
-# Upstream hosts are env-only in this project -- nothing is hardcoded in the source,
-# so tests must supply their own. These are unreachable placeholders; every test that
-# exercises the client stubs the HTTP layer.
-os.environ.setdefault("UPSTREAM_ORIGIN", "https://upstream.example.test")
-os.environ.setdefault("UPSTREAM_BASE_URL", "https://upstream.example.test/api")
-os.environ.setdefault("UPSTREAM_DECRYPT_URL", "https://upstream.example.test/internal/decrypt")
-os.environ.setdefault("IP_LOOKUP_URL", "https://ip.example.test/?format=json")
-os.environ.setdefault("ALTERNATIVE_BASE_URL", "https://alt.example.test")
-os.environ.setdefault("SUPPORT_EMAIL", "support@example.test")
+from app.api.common import api_client  # noqa: E402
 
+
+ROUTES = {
+    # Every route name the app uses, by the number of values it takes.
+    **{
+        f"stats.{name}": f"stats/{name}"
+        for name in ("active-students", "active-lecturers", "universities", "programs", "fields")
+    },
+    **{
+        name: name.replace(".", "/") + "/{0}"
+        for name in (
+            "search.all search.pt search.prodi search.dosen search.mhs "
+            "pt.detail pt.ratio pt.students pt.study-duration pt.names pt.tuition "
+            "pt.facilities pt.logo "
+            "prodi.detail prodi.description prodi.headcount prodi.names prodi.tuition "
+            "dosen.profile dosen.education dosen.teaching dosen.research dosen.service "
+            "dosen.works dosen.patents mhs.detail field.programs"
+        ).split()
+    },
+    "pt.programs": "pt/programs/{0}/{1}",
+    "prodi.homebase-lecturers": "prodi/homebase-lecturers/{0}?semester={1}",
+    "prodi.ratio-lecturers": "prodi/ratio-lecturers/{0}?semester={1}",
+}
+
+
+@pytest.fixture(autouse=True)
+def placeholder_routes(monkeypatch):
+    monkeypatch.setattr(api_client, "routes", ROUTES)
+
+
+@pytest.fixture
+def fetch(monkeypatch):
+    """Replace the upstream call. Records `(route, *values)` and answers `fetch.answer`."""
+
+    def fake_fetch(*args):
+        fake_fetch.calls.append(args)
+        return fake_fetch.answer
+
+    fake_fetch.calls = []
+    fake_fetch.answer = {"status": "success", "data": [{"id": "abc==", "nama": "UGM"}]}
+    monkeypatch.setattr(api_client, "fetch", fake_fetch)
+    return fake_fetch

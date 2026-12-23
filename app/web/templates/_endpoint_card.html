@@ -6,8 +6,8 @@
 
     <header class="border-b border-zinc-800/80 px-6 py-5 sm:px-8">
         <div class="flex flex-wrap items-center gap-3">
-            <span class="border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] {% if operation.method == 'GET' %}border-emerald-600/40 bg-emerald-500/10 text-emerald-400{% elif operation.method == 'POST' %}border-sky-600/40 bg-sky-500/10 text-sky-400{% else %}border-zinc-700 text-zinc-400{% endif %}">
-                {{ operation.method }}
+            <span class="border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] border-emerald-600/40 bg-emerald-500/10 text-emerald-400">
+                GET
             </span>
             <h2 class="font-serif text-xl font-medium text-zinc-100">{{ operation.summary }}</h2>
             <span data-part="status" hidden class="border border-zinc-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400"></span>
@@ -21,7 +21,6 @@
     <form data-part="form"
           data-operation-id="{{ operation.id }}"
           data-group="{{ selected_group.key }}"
-          data-method="{{ operation.method }}"
           data-api-path="{{ operation.api_path }}"
           class="grid gap-6 px-6 py-6 sm:px-8">
 
@@ -31,36 +30,19 @@
             <label class="flex flex-col gap-2">
                 <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500">
                     {{ parameter.name }}
-                    <span class="text-gold-600/60">[{{ parameter.in }}]</span>
-                    {% if parameter.required %}<span class="text-rose-500/70">*</span>{% endif %}
+                    <span class="text-gold-600/60">[path]</span>
+                    <span class="text-rose-500/70">*</span>
                 </span>
-                {% if parameter.enum %}
-                <select data-param-name="{{ parameter.name }}" data-param-in="{{ parameter.in }}"
-                        class="w-full cursor-pointer border-b border-zinc-700 bg-transparent py-2 text-sm text-zinc-200 outline-none transition focus:border-gold-500">
-                    {% for enum_value in parameter.enum %}
-                    <option value="{{ enum_value }}" class="bg-zinc-900" {% if parameter.default == enum_value %}selected{% endif %}>{{ enum_value }}</option>
-                    {% endfor %}
-                </select>
-                {% else %}
-                <input data-param-name="{{ parameter.name }}" data-param-in="{{ parameter.in }}"
-                       value="{{ parameter.default }}" autocomplete="off" spellcheck="false"
+                <input data-param-name="{{ parameter.name }}"
+                       autocomplete="off" spellcheck="false"
                        placeholder="{{ parameter.title }}"
                        class="w-full border-b border-zinc-700 bg-transparent py-2 text-sm text-zinc-200 outline-none transition placeholder:text-zinc-700 focus:border-gold-500" />
-                {% endif %}
                 <span class="text-[10px] leading-relaxed text-zinc-600">{{ parameter.description }}</span>
             </label>
             {% endfor %}
         </div>
         {% else %}
         <p class="text-xs italic text-zinc-600">No parameters required.</p>
-        {% endif %}
-
-        {% if operation.request_body %}
-        <label class="flex flex-col gap-2">
-            <span class="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Payload [JSON]</span>
-            <textarea data-request-body rows="5" spellcheck="false"
-                      class="w-full border border-zinc-800 bg-[#09090b] p-4 font-mono text-xs text-zinc-300 outline-none transition focus:border-gold-500">{{ operation.request_body.schema | tojson(indent=2) }}</textarea>
-        </label>
         {% endif %}
 
         <div class="flex flex-wrap items-center gap-4">

@@ -3,7 +3,7 @@
 {% block title %}{{ selected_group.label }} | {{ brand_name }}{% endblock %}
 
 {% block content %}
-<main class="mx-auto w-full pb-16 pt-6">
+<div class="mx-auto w-full pb-16 pt-6">
     <section class="grid gap-10 xl:grid-cols-[280px_1fr]">
 
         <!-- Sidebar -->
@@ -13,7 +13,7 @@
                 {% for group in groups %}
                 <a href="/web/routes/{{ group.key }}" class="group flex flex-col border-l-2 py-3 pl-4 transition-all {% if group.key == selected_group.key %}border-gold-500 bg-zinc-900/40{% else %}border-transparent hover:border-zinc-700 hover:bg-zinc-900/20{% endif %}">
                     <p class="font-serif text-sm font-medium {% if group.key == selected_group.key %}text-gold-400{% else %}text-zinc-300 group-hover:text-zinc-100{% endif %}">{{ group.label }}</p>
-                    <p class="mt-1 text-[10px] font-medium uppercase tracking-wider text-zinc-600">{{ group.id }} &bull; {{ group.operations|length }}</p>
+                    <p class="mt-1 text-[10px] font-medium uppercase tracking-wider text-zinc-600">{{ group.tag }} &bull; {{ group.operations|length }}</p>
                 </a>
                 {% endfor %}
             </div>
@@ -26,7 +26,7 @@
                     {% for endpoint in selected_group.operations %}
                     <a href="#endpoint-{{ endpoint.id }}" data-sidebar-entry="{{ (endpoint.summary ~ ' ' ~ endpoint.api_path)|lower }}"
                        class="group flex items-center gap-3 border-l-2 border-transparent py-2 pl-4 transition-all hover:border-zinc-700 hover:bg-zinc-900/20">
-                        <span class="text-[9px] font-bold uppercase tracking-wider {% if endpoint.method == 'GET' %}text-emerald-500/70{% else %}text-sky-500/70{% endif %}">{{ endpoint.method }}</span>
+                        <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-500/70">GET</span>
                         <p class="truncate font-mono text-[11px] text-zinc-400 group-hover:text-zinc-200">{{ endpoint.web_path }}</p>
                     </a>
                     {% endfor %}
@@ -75,7 +75,7 @@
     </section>
 
     {% include "_disclaimer.html" %}
-</main>
+</div>
 {% endblock %}
 
 {% block scripts %}

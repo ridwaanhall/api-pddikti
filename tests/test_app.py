@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
@@ -38,21 +40,22 @@ def test_api_overview_works() -> None:
     assert "not affiliated" in payload["disclaimer"].lower()
 
 
-def test_blocked_api_response_includes_credit_header() -> None:
+def test_unavailable_api_answers_503_with_credit(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "api_availability", False)
+
     response = client.get("/api/search/all/informatika/")
-    if response.status_code == 503:
-        assert response.headers.get("X-Project-Credit")
-        assert settings.brand_name in response.headers.get("X-Project-Credit", "")
-        payload = response.json()
-        # A 503 can also come from PDDikti itself when the test machine cannot reach it;
-        # only the protection block's own answer has the shape checked below.
-        if not isinstance(payload.get("status"), dict):
-            return
-        assert payload.get("success") is False
-        assert payload.get("status", {}).get("code") == "API_TEMPORARILY_UNAVAILABLE"
-        assert "documentation" in payload
-        assert "support" in payload
-        assert "alternative_endpoints" in payload
+    assert response.status_code == 503
+    assert settings.brand_name in response.headers["X-Project-Credit"]
+    assert response.headers["Retry-After"] == "3600"
+    payload = response.json()
+    assert payload["success"] is False
+    assert payload["credit"] == REQUIRED_CREDIT
+    assert payload["status"]["code"] == "API_TEMPORARILY_UNAVAILABLE"
+    assert payload["alternative_endpoints"]
+    assert payload["support"]["email"] == "support@example.test"
+
+    assert client.get("/api/").status_code == 200
+    assert client.get("/api/docs").status_code == 200
 
 
 def test_api_docs_works() -> None:
@@ -91,16 +94,14 @@ def test_web_proxy_overview_works() -> None:
 
 def test_every_api_answer_and_the_schema_point_to_the_hosted_terms() -> None:
     """Callers are told of the terms: a Link header on /api answers and termsOfService in OpenAPI."""
-    from pathlib import Path
-
-    from app.main import TERMS_URL
+    from app.core.middleware import TERMS_URL
 
     link = client.get("/api/").headers.get("Link", "")
     assert TERMS_URL in link and 'rel="terms-of-service"' in link
     assert client.get("/api/openapi.json").json()["info"]["termsOfService"] == TERMS_URL
     root = Path(__file__).resolve().parent.parent
     assert (root / "HOSTED_API_TERMS.id.md").is_file()
-    assert "the Indonesian version governs" in (root / "HOSTED_API_TERMS.md").read_text()
+    assert "the Indonesian version governs" in (root / "HOSTED_API_TERMS.md").read_text(encoding="utf-8")
 
 
 def test_a_removed_record_is_gone_from_its_page_and_every_list(monkeypatch) -> None:
@@ -123,8 +124,6 @@ def test_python_is_pinned_to_a_version_with_ready_made_wheels() -> None:
     """FastAPI Cloud failed every deploy from 9 Nov 2026: it picked the newest Python the project
     allowed (3.15), for which uvloop, pydantic-core, fastar and rignore had no wheels, and compiling
     uvloop failed on the build image. Keep Python pinned below 3.15 until those wheels exist."""
-    from pathlib import Path
-
     root = Path(__file__).resolve().parent.parent
     assert (root / ".python-version").read_text().strip() == "3.14"
-    assert 'requires-python = ">=3.12,<3.15"' in (root / "pyproject.toml").read_text()
+    assert 'requires-python = ">=3.12,<3.15"' in (root / "pyproject.toml").read_text(encoding="utf-8")

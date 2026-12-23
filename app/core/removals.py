@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+
 REMOVED_IDS: frozenset[str] = frozenset()
 
 # The keys PDDikti uses for a person's id in lists and search results.
