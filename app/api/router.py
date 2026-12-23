@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from fastapi import APIRouter
 
 from app.api.routes import (
@@ -12,36 +14,56 @@ from app.api.routes import (
 )
 
 
-router = APIRouter(prefix="/api")
+class RouteGroup(NamedTuple):
+    """How the web playground presents the endpoints that carry one OpenAPI tag."""
 
-for subrouter in (
-    overview.router,
-    search.router,
-    pt.router,
-    prodi.router,
-    dosen.router,
-    mahasiswa.router,
-    stats.router,
-    prodi_bidang_ilmu.router,
-):
-    router.include_router(subrouter)
+    tag: str
+    key: str  # used in /web/routes/{key}
+    label: str
+    description: str
 
 
-API_ENDPOINT_CATALOG = [
-    overview.ENDPOINT_GROUP,
-    search.ENDPOINT_GROUP,
-    pt.ENDPOINT_GROUP,
-    prodi.ENDPOINT_GROUP,
-    dosen.ENDPOINT_GROUP,
-    mahasiswa.ENDPOINT_GROUP,
-    stats.ENDPOINT_GROUP,
-    prodi_bidang_ilmu.ENDPOINT_GROUP,
+ROUTE_GROUPS = [
+    RouteGroup("search", "search", "Search", "Keyword search across all entity domains."),
+    RouteGroup(
+        "pt",
+        "pt",
+        "Universities (PT)",
+        "Endpoints for university detail, metrics, and assets.",
+    ),
+    RouteGroup(
+        "prodi",
+        "prodi",
+        "Study Programs (Prodi)",
+        "Endpoints for study program detail and academic metrics.",
+    ),
+    RouteGroup(
+        "dosen",
+        "dosen",
+        "Lecturers (Dosen)",
+        "Endpoints for lecturer profile, history, and portfolios.",
+    ),
+    RouteGroup(
+        "mahasiswa",
+        "mhs",
+        "Students (Mahasiswa)",
+        "Endpoints for student profile and status detail.",
+    ),
+    RouteGroup(
+        "statistics",
+        "stats",
+        "Statistics",
+        "Aggregate counts across universities, programs, lecturers, and students.",
+    ),
+    RouteGroup(
+        "prodi-bidang-ilmu",
+        "prodi-bidang-ilmu",
+        "Study Programs by Field",
+        "Grouped study program endpoints by major discipline.",
+    ),
 ]
 
+router = APIRouter(prefix="/api")
 
-def iter_all_api_endpoints() -> list[dict[str, str]]:
-    return [
-        endpoint
-        for group in API_ENDPOINT_CATALOG
-        for endpoint in group["endpoints"]
-    ]
+for module in (overview, search, pt, prodi, dosen, mahasiswa, stats, prodi_bidang_ilmu):
+    router.include_router(module.router)

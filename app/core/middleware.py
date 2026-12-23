@@ -1,116 +1,104 @@
+from datetime import UTC, datetime
+
+from fastapi import Request
 from fastapi.responses import JSONResponse
-from datetime import datetime, timezone
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
 
 from app.core.config import get_settings
-from app.core.request_context import reset_request_identity, set_request_identity
+from app.core.request_context import client_ip
+
+
+TERMS_URL = "https://github.com/ridwaanhall/api-pddikti/blob/main/HOSTED_API_TERMS.md"
+RETRY_AFTER_SECONDS = 3600
 
 
 def _extract_client_ip(request: Request) -> str | None:
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
+    if forwarded_for := request.headers.get("x-forwarded-for"):
         return forwarded_for.split(",")[0].strip()
-    if request.client:
-        return request.client.host
-    return None
+    return request.client.host if request.client else None
 
 
-class RequestIdentityMiddleware(BaseHTTPMiddleware):
-    """Store request identity context for outbound API forwarding headers."""
+class ClientIPMiddleware(BaseHTTPMiddleware):
+    """Make the caller's IP available to the upstream client."""
 
     async def dispatch(self, request: Request, call_next):
-        client_ip = _extract_client_ip(request)
-        user_agent = request.headers.get("user-agent")
-        tokens = set_request_identity(client_ip=client_ip, user_agent=user_agent)
+        token = client_ip.set(_extract_client_ip(request))
         try:
             return await call_next(request)
         finally:
-            reset_request_identity(tokens)
+            client_ip.reset(token)
 
 
 class APIStatusMiddleware(BaseHTTPMiddleware):
-    """Restrict non-overview API endpoints when API availability is disabled."""
+    """Answer 503 on the data endpoints while `API_AVAILABILITY` is off."""
+
+    always_open = ("/api/docs", "/api/openapi.json", "/api/redoc")
 
     async def dispatch(self, request: Request, call_next):
         settings = get_settings()
-        header_credit = settings.required_credit_line.replace("©", "(C)")
         path = request.url.path
-        allowed_paths = {"/api", "/api/"}
-        allowed_prefixes = (
-            "/api/docs",
-            "/api/openapi.json",
-            "/api/redoc",
-            "/api/docs/oauth2-redirect",
+        if (
+            settings.api_availability
+            or not path.startswith("/api")
+            or path in {"/api", "/api/"}
+            or path.startswith(self.always_open)
+        ):
+            return await call_next(request)
+
+        base_url = str(request.base_url).rstrip("/")
+        return JSONResponse(
+            {
+                "success": False,
+                "status": {
+                    "http_code": 503,
+                    "code": "API_TEMPORARILY_UNAVAILABLE",
+                    "message": (
+                        "This endpoint is temporarily unavailable due to high "
+                        "traffic and protection limits."
+                    ),
+                },
+                "credit": settings.required_credit_line,
+                "request": {
+                    "method": request.method,
+                    "path": path,
+                    "timestamp": datetime.now(UTC).isoformat(),
+                },
+                "documentation": {
+                    "overview": f"{base_url}/api/",
+                    "swagger": f"{base_url}/api/docs",
+                    "redoc": f"{base_url}/api/redoc",
+                    "openapi": f"{base_url}/api/openapi.json",
+                },
+                "alternative_endpoints": settings.alternative_endpoints,
+                "support": {
+                    "message": (
+                        "If this issue persists, please check service status on "
+                        "the overview endpoint and contact support."
+                    ),
+                    **settings.support_links,
+                },
+                "retry_after_seconds": RETRY_AFTER_SECONDS,
+            },
+            status_code=503,
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
         )
 
-        if not settings.api_availability and path.startswith("/api"):
-            is_allowed = path in allowed_paths or any(
-                path.startswith(prefix) for prefix in allowed_prefixes
-            )
-            if not is_allowed:
-                now_iso = datetime.now(timezone.utc).isoformat()
-                base_url = str(request.base_url).rstrip("/")
-                payload = {
-                    "success": False,
-                    "status": {
-                        "http_code": 503,
-                        "code": "API_TEMPORARILY_UNAVAILABLE",
-                        "message": (
-                            "This endpoint is temporarily unavailable due to high "
-                            "traffic and protection limits."
-                        ),
-                    },
-                    "credit": settings.required_credit_line,
-                    "request": {
-                        "method": request.method,
-                        "path": path,
-                        "timestamp": now_iso,
-                    },
-                    "documentation": {
-                        "overview": f"{base_url}/api/",
-                        "swagger": f"{base_url}/api/docs",
-                        "redoc": f"{base_url}/api/redoc",
-                        "openapi": f"{base_url}/api/openapi.json",
-                    },
-                    "alternative_endpoints": settings.alternative_endpoints,
-                    "support": {
-                        "message": (
-                            "If this issue persists, please check service status on "
-                            "the overview endpoint and contact support."
-                        ),
-                        **settings.support_links,
-                    },
-                    "retry_after_seconds": 3600,
-                }
-                return JSONResponse(
-                    payload,
-                    status_code=503,
-                    headers={
-                        "Retry-After": "3600",
-                        "X-Project-Credit": header_credit,
-                    },
-                )
 
-        return await call_next(request)
-
-
-class SEOHeadersMiddleware(BaseHTTPMiddleware):
-    """Add SEO and security headers to every response."""
+class ResponseHeadersMiddleware(BaseHTTPMiddleware):
+    """Add the SEO and security headers, plus the credit and terms on `/api` answers."""
 
     async def dispatch(self, request: Request, call_next):
-        settings = get_settings()
-        header_credit = settings.required_credit_line.replace("©", "(C)")
         response = await call_next(request)
-        response.headers.setdefault("X-Robots-Tag", "index, follow")
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        headers = {
+            "X-Robots-Tag": "index, follow",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "X-Frame-Options": "SAMEORIGIN",
+        }
         if request.url.path.startswith("/api"):
-            response.headers.setdefault("X-Project-Credit", header_credit)
-            # Notice of the hosted terms on every API answer (RFC 8288 link relation).
-            response.headers.setdefault(
-                "Link",
-                '<https://github.com/ridwaanhall/api-pddikti/blob/main/HOSTED_API_TERMS.md>; rel="terms-of-service"',
-            )
+            credit = get_settings().required_credit_line
+            headers["X-Project-Credit"] = credit.replace("©", "(C)")
+            headers["Link"] = f'<{TERMS_URL}>; rel="terms-of-service"'
+        for name, value in headers.items():
+            response.headers.setdefault(name, value)
         return response

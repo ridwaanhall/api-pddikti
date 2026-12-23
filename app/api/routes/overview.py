@@ -1,5 +1,6 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter
-from datetime import datetime, timezone
 
 from app.api.common import settings
 
@@ -15,7 +16,7 @@ router = APIRouter(tags=["overview"])
 def api_overview():
     public_base_url = settings.public_base_url
     api_base_url = f"{public_base_url}/api"
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
 
     documentation = {
         "overview": f"{api_base_url}/",
@@ -42,8 +43,19 @@ def api_overview():
             "state": "operational",
             "code": "SERVICE_AVAILABLE",
             "http_code": 200,
-            "message": "API service is operational. All endpoints are available.",
-            "limited_endpoints": [],
+            "message": (
+                "API service is operational. Endpoints without an open data source "
+                "return no data; see limited_endpoints."
+            ),
+            "limited_endpoints": [
+                {
+                    "scope": (
+                        "Lecturers, students, and the university and study program "
+                        "endpoints other than detail, search and program lists"
+                    ),
+                    "response_code": 404,
+                }
+            ],
         }
     else:
         availability = {
@@ -72,6 +84,11 @@ def api_overview():
             "configured": bool(settings.upstream_base_url),
             "requires_credentials": False,
         },
+        "open_data": {
+            "name": "Open statistics portal",
+            "configured": bool(settings.open_data_base_url),
+            "requires_credentials": False,
+        },
         "fallback": {
             "name": "Authenticated fallback upstream",
             "configured": bool(settings.ridwaanhall_main_api),
@@ -87,7 +104,7 @@ def api_overview():
             "message": "API overview retrieved successfully.",
         },
         "credit": settings.required_credit_line,
-        "disclaimer": settings.disclaimer,
+        "disclaimer": settings.disclaimer_text,
         "service": service,
         "availability": availability,
         "upstream": upstream,
@@ -95,17 +112,3 @@ def api_overview():
         "support": support,
         "alternative_endpoints": alternatives,
     }
-
-
-ENDPOINT_GROUP = {
-    "id": "overview",
-    "label": "Overview",
-    "description": "Service metadata and health context.",
-    "endpoints": [
-        {
-            "method": "GET",
-            "path": "/api/",
-            "summary": "API overview",
-        }
-    ],
-}

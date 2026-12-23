@@ -4,3 +4,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 
+
+# Decrypted upstream routes (see scripts/upstream_routes.py)
+upstream_routes.json

@@ -5,12 +5,13 @@ and never reaches a URL. These tests pin that behaviour plus the catalog guard t
 the endpoint from becoming an open proxy.
 """
 
+import re
 from typing import Any
-from unittest.mock import patch
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
+from app.api.common import api_client
 from app.main import app
 
 
@@ -18,18 +19,8 @@ client = TestClient(app)
 
 
 def _operation_ids(group: str) -> list[str]:
-    import re
-
     page = client.get(f"/web/routes/{group}").text
     return re.findall(r'data-operation-id="([^"]+)"', page)
-
-
-@pytest.fixture
-def upstream():
-    """Stub the outbound client so these tests never touch the network."""
-    with patch("app.api.common.api_client._make_request") as mock:
-        mock.return_value = {"status": "success", "data": [{"id": "abc==", "nama": "UGM"}]}
-        yield mock
 
 
 def test_playground_page_serves_cards_and_script() -> None:
@@ -46,7 +37,7 @@ def test_static_playground_script_is_served() -> None:
     assert "web/execute" in response.text
 
 
-def test_execute_sends_value_in_body_not_url(upstream) -> None:
+def test_execute_sends_value_in_body_not_url(fetch) -> None:
     operation_id = next(oid for oid in _operation_ids("search") if "search_pt" in oid)
 
     response = client.post(
@@ -64,10 +55,10 @@ def test_execute_sends_value_in_body_not_url(upstream) -> None:
     assert response.request.url.path == "/web/execute"
     assert "gadjah" not in str(response.request.url)
     # ...but it did reach the upstream client.
-    assert "gadjah%20mada" in upstream.call_args.args[0]
+    assert fetch.calls == [("search.pt", "gadjah mada")]
 
 
-def test_execute_preserves_base64_padding_in_ids(upstream) -> None:
+def test_execute_preserves_base64_padding_in_ids(fetch) -> None:
     operation_id = next(oid for oid in _operation_ids("pt") if "pt_detail" in oid)
     entity_id = "muM28NSb_I4rz-obNKpgpKA=="
 
@@ -78,12 +69,12 @@ def test_execute_preserves_base64_padding_in_ids(upstream) -> None:
 
     assert response.status_code == 200
     # '=' must survive the whole round trip or upstream answers 400 invalid id.
-    assert upstream.call_args.args[0].endswith(entity_id)
+    assert fetch.calls == [("pt.detail", entity_id)]
 
 
 def test_execute_rejects_unknown_operation() -> None:
     response = client.post(
-        "/web/execute", json={"operation_id": "not-a-real-operation", "params": {}}
+        "/web/execute", json={"operation_id": "not-a-real-operation", "group": "pt"}
     )
     assert response.status_code == 404
 
@@ -105,15 +96,14 @@ def test_execute_requires_path_parameters() -> None:
     assert response.status_code == 422
 
 
-def test_execute_passes_through_binary_responses() -> None:
+def test_execute_passes_through_binary_responses(fetch) -> None:
     operation_id = next(oid for oid in _operation_ids("pt") if "pt_logo" in oid)
 
-    with patch("app.api.common.api_client._make_request") as mock:
-        mock.return_value = b"\x89PNG\r\n\x1a\n"
-        response = client.post(
-            "/web/execute",
-            json={"operation_id": operation_id, "group": "pt", "params": {"id_pt": "abc=="}},
-        )
+    fetch.answer = b"\x89PNG\r\n\x1a\n"
+    response = client.post(
+        "/web/execute",
+        json={"operation_id": operation_id, "group": "pt", "params": {"id_pt": "abc=="}},
+    )
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
@@ -132,16 +122,33 @@ def test_retired_stats_endpoints_are_gone() -> None:
         assert client.get(path).status_code == 404, path
 
 
-def test_surviving_stats_endpoints_are_routed(upstream) -> None:
-    upstream.return_value = {"status": "success", "data": {"jumlah": 4416}}
-    for path in [
-        "/api/stats/pt-count/",
-        "/api/stats/prodi-count/",
-        "/api/stats/mhs-count-active/",
-        "/api/stats/dosen-count-active/",
-        "/api/stats/prodi-count-bidang-ilmu-terbanyak/",
-    ]:
-        assert client.get(path).status_code == 200, path
+def test_every_published_endpoint_answers(monkeypatch, open_source) -> None:
+    """Each endpoint uses a route name that exists and fills all of its values."""
+    urls = []
+
+    class Answer:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+
+        def json(self):
+            return {"status": "success", "data": []}
+
+    def fake_get(url, **_kwargs):
+        urls.append(url)
+        return Answer()
+
+    monkeypatch.setattr(api_client.session, "get", fake_get)
+    values = {"id_pt": "000001", "id_prodi": "000001-11111"}
+    paths = client.get("/api/openapi.json").json()["paths"]
+    api_paths = [path for path in paths if path.startswith("/api/") and path != "/api/"]
+    for path in api_paths:
+        url = re.sub(r"{(\w+)}", lambda match: values.get(match[1], "x"), path)
+        assert client.get(url).status_code == 200, path
+
+    upstream_urls = {url for url in urls if url.startswith("https://upstream.example.test/")}
+    from_open_sources = 21
+    assert len(api_paths) == 44
+    assert len(upstream_urls) == 44 - from_open_sources
 
 
 def test_overview_reports_upstream_configuration() -> None:
@@ -164,13 +171,13 @@ def test_proxy_cannot_leave_the_api_prefix(path) -> None:
     assert client.get(path).status_code == 400
 
 
-def test_proxy_keeps_reserved_characters_in_the_path(upstream) -> None:
+def test_proxy_keeps_reserved_characters_in_the_path(fetch) -> None:
     """An encoded '?' belongs to the keyword; it must not start a query string."""
     assert client.get("/web/search/pt/a%3Fb=c/").status_code == 200
-    assert upstream.call_args.args[0] == "pencarian/pt/a%3Fb=c"
+    assert fetch.calls == [("search.pt", "a?b=c")]
 
 
-def test_execute_rejects_dot_segments(upstream) -> None:
+def test_execute_rejects_dot_segments(fetch) -> None:
     operation_id = next(oid for oid in _operation_ids("pt") if "pt_prodi" in oid)
     response = client.post(
         "/web/execute",
@@ -181,10 +188,10 @@ def test_execute_rejects_dot_segments(upstream) -> None:
         },
     )
     assert response.status_code == 400
-    upstream.assert_not_called()
+    assert fetch.calls == []
 
 
-def test_execute_treats_a_url_as_plain_text(upstream) -> None:
+def test_execute_treats_a_url_as_plain_text(fetch) -> None:
     operation_id = next(oid for oid in _operation_ids("search") if "search_pt" in oid)
     client.post(
         "/web/execute",
@@ -194,4 +201,4 @@ def test_execute_treats_a_url_as_plain_text(upstream) -> None:
             "params": {"keyword": "http:evil.test"},
         },
     )
-    assert upstream.call_args.args[0] == "pencarian/pt/http%3Aevil.test"
+    assert fetch.calls == [("search.pt", "http:evil.test")]

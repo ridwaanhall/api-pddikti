@@ -6,18 +6,15 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import router as api_router
 from app.core.config import get_settings
 from app.core.middleware import (
+    TERMS_URL,
     APIStatusMiddleware,
-    RequestIdentityMiddleware,
-    SEOHeadersMiddleware,
+    ClientIPMiddleware,
+    ResponseHeadersMiddleware,
 )
 from app.web.router import router as web_router
 
 
 settings = get_settings()
-
-
-# The hosted terms, linked from the OpenAPI document and from every /api answer, so a caller is told of them.
-TERMS_URL = "https://github.com/ridwaanhall/api-pddikti/blob/main/HOSTED_API_TERMS.md"
 
 app = FastAPI(
     debug=settings.debug,
@@ -25,7 +22,7 @@ app = FastAPI(
     description=(
         f"{settings.brand_tagline} Covers universities, study programs, lecturers, "
         "and students.\n\n"
-        f"{settings.disclaimer}"
+        f"{settings.disclaimer_text}"
     ),
     version=settings.api_version,
     terms_of_service=TERMS_URL,
@@ -34,13 +31,14 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-app.add_middleware(SEOHeadersMiddleware)
+# The last one added runs first, so every answer passes through ResponseHeadersMiddleware.
 app.add_middleware(APIStatusMiddleware)
-app.add_middleware(RequestIdentityMiddleware)
+app.add_middleware(ClientIPMiddleware)
+app.add_middleware(ResponseHeadersMiddleware)
 
 app.mount(
     "/static",
-    StaticFiles(directory=str(Path(__file__).parent / "web" / "static")),
+    StaticFiles(directory=Path(__file__).parent / "web" / "static"),
     name="static",
 )
 
