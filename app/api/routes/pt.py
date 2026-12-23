@@ -11,7 +11,7 @@ PTIdParam = Annotated[
     str,
     Path(
         title="University ID",
-        description="Unique identifier of the university (Perguruan Tinggi).",
+        description="National code of the university (Perguruan Tinggi), the `id` in search results.",
         min_length=1,
     ),
 ]
@@ -19,7 +19,7 @@ SemesterParam = Annotated[
     str,
     Path(
         title="Semester ID",
-        description="Semester code used for period-based PT queries.",
+        description="Semester code, such as `20251`. Programs are published per year, so its first four digits decide the answer.",
         min_length=1,
     ),
 ]

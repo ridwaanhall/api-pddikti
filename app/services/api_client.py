@@ -9,6 +9,13 @@ from curl_cffi.requests.exceptions import RequestException, Timeout
 
 from app.core.config import get_settings
 from app.core.request_context import client_ip
+from app.services.open_data import (
+    OpenData,
+    RecordNotFound,
+    SourceStatus,
+    UnreadableSource,
+    new_session,
+)
 from app.services.upstream_routes import load_routes
 
 
@@ -69,6 +76,42 @@ def _error(code: int, error: str, message: str, **details: Any) -> dict[str, Any
     return {"code": code, "error": error, "message": message, **details}
 
 
+def _not_configured() -> dict[str, Any]:
+    return _error(
+        503, "No upstream configured", "This deployment has no data source configured."
+    )
+
+
+def _http_error(status_code: int) -> dict[str, Any]:
+    return _error(
+        status_code,
+        "HTTP error occurred",
+        f"The data source answered with HTTP {status_code}.",
+    )
+
+
+def _not_offered() -> dict[str, Any]:
+    return _error(
+        404,
+        "Not offered by the data source",
+        "The data source shows this data only on its own website, after a human "
+        "verification, so this API cannot return it.",
+    )
+
+
+def _unreachable(failures: list[dict[str, str]]) -> dict[str, Any]:
+    return _error(
+        503,
+        "Connection error",
+        "Unable to connect to the data source. Please try again later.",
+        upstreams_tried=failures,
+    )
+
+
+class _NotConfigured(Exception):
+    """The deployment lacks the host or the path of an open source."""
+
+
 def _is_encrypted_envelope(payload: Any) -> bool:
     return (
         isinstance(payload, dict)
@@ -115,7 +158,8 @@ class _PublicIPCache:
 class APIClient:
     """Fetches data from the configured upstreams.
 
-    The primary upstream needs no credentials but encrypts some payloads, which are
+    Routes with an open source are read from it (`app/services/open_data.py`). For the
+    others, the primary upstream needs no credentials but encrypts some payloads, which are
     exchanged for plaintext at its decrypt endpoint. An authenticated upstream can be
     configured as a fallback for when the primary is unreachable.
     """
@@ -129,19 +173,22 @@ class APIClient:
             impersonate=None if impersonate.lower() in IMPERSONATE_OFF else impersonate
         )
         self._public_ip = _PublicIPCache()
+        self.open_session = new_session()
+        self.open_data = OpenData(
+            self._get_open, settings.open_data_base_url, settings.upstream_origin
+        )
 
     def fetch(self, route: str, *values: str) -> Any:
         """Call a named upstream route, filling its template with `values`.
 
         Returns the JSON payload, the raw bytes of an image, or an error answer.
         """
+        if route in self.open_data.readers:
+            return self._fetch_open(route, values)
+
         attempts = self._attempts(route, values)
         if not attempts or route not in self.routes:
-            return _error(
-                503,
-                "No upstream configured",
-                "This deployment has no data source configured.",
-            )
+            return _not_configured()
 
         path = self.routes[route].format(*map(_quote_segment, values))
         failures: list[dict[str, str]] = []
@@ -160,28 +207,61 @@ class APIClient:
                 failures.append({"upstream": name, "reason": f"http {response.status_code}"})
                 continue
             if response.status_code >= 400:
-                return _error(
-                    response.status_code,
-                    "HTTP error occurred",
-                    f"The data source answered with HTTP {response.status_code}.",
-                )
+                if response.status_code == 404:
+                    return _not_offered()
+                return _http_error(response.status_code)
             return self._read(response, headers)
 
         if any(failure["reason"] == "timeout" for failure in failures):
-            return _error(
-                408,
-                "Request timed out",
-                f"The data source did not answer within {self.settings.api_timeout} "
-                "seconds. Please try again later.",
-                timeout_seconds=self.settings.api_timeout,
-                upstreams_tried=failures,
-            )
+            return self._timed_out(failures)
+        return _unreachable(failures)
+
+    def _timed_out(self, failures: list[dict[str, str]]) -> dict[str, Any]:
         return _error(
-            503,
-            "Connection error",
-            "Unable to connect to the data source. Please try again later.",
+            408,
+            "Request timed out",
+            f"The data source did not answer within {self.settings.api_timeout} "
+            "seconds. Please try again later.",
+            timeout_seconds=self.settings.api_timeout,
             upstreams_tried=failures,
         )
+
+    def _fetch_open(self, route: str, values: tuple[str, ...]) -> dict[str, Any]:
+        """Read a route from its open source."""
+        try:
+            return {"status": "success"} | self.open_data.readers[route](*values)
+        except _NotConfigured:
+            return _not_configured()
+        except RecordNotFound:
+            return _error(
+                404,
+                "Record not found",
+                "No record has this id. Use an id from the search endpoints.",
+            )
+        except SourceStatus as exc:
+            return _http_error(exc.status_code)
+        except UnreadableSource:
+            return _error(
+                502,
+                "Unreadable answer",
+                "The data source answered in a form this API cannot read.",
+            )
+        except RequestException as exc:
+            failures = [{"upstream": "open", "reason": _failure_reason(exc)}]
+            if isinstance(exc, Timeout):
+                return self._timed_out(failures)
+            return _unreachable(failures)
+
+    def _get_open(self, base_url: str, route: str, *values: str) -> Response:
+        if not base_url or route not in self.routes:
+            raise _NotConfigured
+        path = self.routes[route].format(*map(_quote_segment, values))
+        response = self.open_session.get(
+            f"{base_url}/{path}", timeout=self.settings.api_timeout
+        )
+        if response.status_code >= 400:
+            raise SourceStatus(response.status_code)
+        return response
 
     def _attempts(
         self, route: str, values: tuple[str, ...]

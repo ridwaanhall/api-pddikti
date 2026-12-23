@@ -135,7 +135,7 @@ def test_encrypted_envelope_is_decrypted_and_rewrapped(client) -> None:
         FakeResponse({"mahasiswa": [{"nama": "RIDWAN HALIM"}]})
     )
 
-    result = client.fetch("search.all", "ridwan halim")
+    result = client.fetch("search.mhs", "ridwan halim")
 
     # The ciphertext was posted verbatim as text/plain to the decrypt endpoint.
     post = client.session.post_calls[0]
@@ -158,7 +158,7 @@ def test_plain_payload_is_passed_through_untouched(client) -> None:
     payload = {"status": "success", "data": [{"id": "abc", "nama": "UGM"}]}
     client.session.get_results.append(FakeResponse(payload))
 
-    assert client.fetch("search.pt", "mada") == payload
+    assert client.fetch("search.dosen", "mada") == payload
     assert client.session.post_calls == []  # no decrypt leg
 
 
@@ -166,7 +166,7 @@ def test_short_string_data_is_not_treated_as_ciphertext(client) -> None:
     payload = {"status": "success", "data": "OK"}
     client.session.get_results.append(FakeResponse(payload))
 
-    assert client.fetch("stats.fields") == payload
+    assert client.fetch("pt.tuition", "x") == payload
     assert client.session.post_calls == []
 
 
@@ -178,7 +178,7 @@ def test_decrypt_failure_reports_502(client) -> None:
         [ConnectionError("https://secret.example.test"), ConnectionError("https://secret.example.test")]
     )
 
-    result = client.fetch("search.all", "x")
+    result = client.fetch("search.mhs", "x")
     assert result["code"] == 502
     assert result["error"] == "Decryption failed"
     # The underlying reason must survive, or a block is indistinguishable from a timeout.
@@ -194,7 +194,7 @@ def test_decrypt_http_block_reports_the_status(client) -> None:
         [FakeResponse(status_code=403), FakeResponse(status_code=403)]
     )
 
-    result = client.fetch("search.all", "x")
+    result = client.fetch("search.mhs", "x")
     assert result["decrypt_failure"] == "http 403; http 403"
 
 
@@ -210,7 +210,7 @@ def test_image_response_returns_raw_bytes(client) -> None:
 
 def test_caller_ip_is_forwarded_upstream(client) -> None:
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
-    client.fetch("stats.universities")
+    client.fetch("pt.ratio", "x")
 
     headers = client.session.get_calls[0]["headers"]
     assert headers["x-user-ip"] == "158.140.170.57"
@@ -220,7 +220,7 @@ def test_caller_ip_is_forwarded_upstream(client) -> None:
 def test_proxy_forwarding_headers_are_never_sent(client) -> None:
     """No browser sends these, and a protective edge reads them as proxy spoofing."""
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
-    client.fetch("stats.universities")
+    client.fetch("pt.ratio", "x")
 
     headers = client.session.get_calls[0]["headers"]
     assert "X-Forwarded-For" not in headers
@@ -230,7 +230,7 @@ def test_proxy_forwarding_headers_are_never_sent(client) -> None:
 def test_full_client_hint_set_is_sent(client) -> None:
     """The UA and the sec-ch-ua hints must describe the same browser build."""
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
-    client.fetch("stats.universities")
+    client.fetch("pt.ratio", "x")
 
     headers = client.session.get_calls[0]["headers"]
     for header in (
@@ -257,7 +257,7 @@ def test_full_client_hint_set_is_sent(client) -> None:
 
 def test_search_referer_mirrors_the_browser(client) -> None:
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
-    client.fetch("search.pt", "gadjah mada")
+    client.fetch("search.dosen", "gadjah mada")
 
     referer = client.session.get_calls[0]["headers"]["referer"]
     assert referer.endswith("/search/gadjah%20mada")
@@ -266,7 +266,7 @@ def test_search_referer_mirrors_the_browser(client) -> None:
 def test_configured_cookie_is_replayed(client) -> None:
     client.settings.upstream_cookie = SecretStr("session=abc123")
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
-    client.fetch("stats.universities")
+    client.fetch("pt.ratio", "x")
 
     assert client.session.get_calls[0]["headers"]["cookie"] == "session=abc123"
 
@@ -277,7 +277,7 @@ def test_private_caller_ip_falls_back_to_public_lookup(client) -> None:
     client.session.get_results.append(FakeResponse({"ip": "45.64.99.10"}))
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
 
-    client.fetch("stats.universities")
+    client.fetch("pt.ratio", "x")
 
     assert client.session.get_calls[0]["url"] == client.settings.ip_lookup_url
     assert client.session.get_calls[1]["headers"]["x-user-ip"] == "45.64.99.10"
@@ -289,8 +289,8 @@ def test_public_ip_lookup_is_cached_across_requests(client) -> None:
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
     client.session.get_results.append(FakeResponse({"status": "success", "data": []}))
 
-    client.fetch("stats.universities")
-    client.fetch("stats.programs")
+    client.fetch("pt.ratio", "x")
+    client.fetch("pt.students", "x")
 
     lookup_calls = [
         call for call in client.session.get_calls if call["url"] == client.settings.ip_lookup_url
@@ -328,7 +328,7 @@ def test_connection_error_falls_back_to_authenticated_upstream(client) -> None:
         FakeResponse({"status": "success", "data": {"jumlah": 1}})
     )
 
-    result = client.fetch("stats.universities")
+    result = client.fetch("pt.ratio", "x")
 
     assert result == {"status": "success", "data": {"jumlah": 1}}
     assert client.session.get_calls[1]["url"].startswith("https://authed.example/")
@@ -341,7 +341,7 @@ def test_403_falls_back_then_reports_which_upstreams_failed(client) -> None:
     client.session.get_results.append(FakeResponse(status_code=403))
     client.session.get_results.append(ConnectionError("https://secret.example.test"))
 
-    result = client.fetch("stats.universities")
+    result = client.fetch("pt.ratio", "x")
 
     assert result["code"] == 503
     assert result["error"] == "Connection error"
@@ -357,7 +357,7 @@ def test_client_error_is_returned_without_falling_back(client) -> None:
         FakeResponse({"message": "GET /hidden/path: invalid id"}, status_code=400)
     )
 
-    result = client.fetch("pt.detail", "x")
+    result = client.fetch("pt.logo", "x")
 
     assert result["code"] == 400
     assert "hidden" not in str(result)  # upstream error text can name its endpoints
@@ -368,7 +368,7 @@ def test_client_error_is_returned_without_falling_back(client) -> None:
 def test_timeout_reports_408(client) -> None:
     client.session.get_results.append(Timeout("https://secret.example.test"))
 
-    result = client.fetch("stats.universities")
+    result = client.fetch("pt.ratio", "x")
     assert result["code"] == 408
     assert result["timeout_seconds"] == client.settings.api_timeout
 
@@ -376,14 +376,14 @@ def test_timeout_reports_408(client) -> None:
 def test_no_upstream_configured_is_distinguishable(client) -> None:
     client.settings.upstream_base_url = ""
 
-    result = client.fetch("stats.universities")
+    result = client.fetch("pt.ratio", "x")
     assert result["code"] == 503
     assert result["error"] == "No upstream configured"
 
 
 def test_missing_route_key_is_reported_like_a_missing_upstream(client) -> None:
     client.routes = {}
-    assert client.fetch("stats.universities")["error"] == "No upstream configured"
+    assert client.fetch("pt.ratio", "x")["error"] == "No upstream configured"
     assert client.session.get_calls == []
 
 

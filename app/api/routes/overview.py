@@ -43,8 +43,19 @@ def api_overview():
             "state": "operational",
             "code": "SERVICE_AVAILABLE",
             "http_code": 200,
-            "message": "API service is operational. All endpoints are available.",
-            "limited_endpoints": [],
+            "message": (
+                "API service is operational. Endpoints without an open data source "
+                "return no data; see limited_endpoints."
+            ),
+            "limited_endpoints": [
+                {
+                    "scope": (
+                        "Lecturers, students, and the university and study program "
+                        "endpoints other than detail, search and program lists"
+                    ),
+                    "response_code": 404,
+                }
+            ],
         }
     else:
         availability = {
@@ -71,6 +82,11 @@ def api_overview():
         "primary": {
             "name": "Primary upstream",
             "configured": bool(settings.upstream_base_url),
+            "requires_credentials": False,
+        },
+        "open_data": {
+            "name": "Open statistics portal",
+            "configured": bool(settings.open_data_base_url),
             "requires_credentials": False,
         },
         "fallback": {

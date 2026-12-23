@@ -20,16 +20,34 @@ community.
 
 ## Status
 
-**December 2026: the data endpoints return no data.** The source has withdrawn the open API
-this project reads, so every data endpoint currently answers `404`. The overview, docs and
-playground pages work.
+**December 2026: 21 of the 44 data endpoints return data.** The source has withdrawn the API
+this project used to read. The endpoints below now read what its publisher still serves openly.
+
+| Works | Source data |
+| --- | --- |
+| `/api/search/pt/`, `/api/search/prodi/` | The site's ten best matches (abbreviations work), then up to 100 from the yearly lists |
+| `/api/search/all/` | Universities and study programs only; `not_searched` names the rest |
+| `/api/pt/detail/`, `/api/pt/prodi/`, `/api/prodi/detail/` | The same yearly lists |
+| `/api/stats/` (5) | Yearly national totals |
+| `/api/prodi-bidang-ilmu/` (10) | Program names in a field, with graduates |
+
+The others answer `404`: everything about lecturers and students, and the remaining university
+and study program endpoints (ratios, tuition, facilities, history and so on). The source shows
+that data only after a human check, which this project does not try to get around.
+
+In search results, `id` is `null` for a study program that is not in the latest yearly list,
+usually a closed one. `partial: true` means one of the two search sources did not answer.
+
+**Ids have changed.** A university's `id` is now its national code, such as `051018`, and a study
+program's is `<university code>-<program code>`, such as `051018-22201`. The source's old ids no
+longer work, because it now issues new ones on every page view.
 
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/). It installs the right Python version by itself.
 
 ```bash
-cp .env.example .env      # then fill in the four upstream values below
+cp .env.example .env      # then fill in the upstream values below
 uv sync
 uv run fastapi dev        # http://127.0.0.1:8000
 ```
@@ -59,17 +77,18 @@ The data endpoints are grouped by domain, 44 in total. `/api/docs` lists them al
 | `/api/prodi-bidang-ilmu/` | Study programs by field |
 
 ```bash
-curl "http://127.0.0.1:8000/api/search/all/informatika/"
+curl "http://127.0.0.1:8000/api/pt/detail/051018/"
 ```
 
 ```json
 {
     "status": "success",
     "data": {
-        "pt": [],
-        "prodi": [],
-        "dosen": [],
-        "mahasiswa": []
+        "id": "051018",
+        "nama": "Universitas Teknologi Yogyakarta",
+        "bentuk_pendidikan": "Universitas",
+        "provinsi": "Prov. D.I. Yogyakarta",
+        "tahun_data": "2025"
     },
     "credit": "..."
 }
@@ -81,7 +100,8 @@ Errors carry `code`, `error`, `message` and `credit`. `code` matches the HTTP st
 
 | Status | Meaning |
 | --- | --- |
-| `404`, other `4xx` | The source answered with this status |
+| `404` | No record has this id, or the source no longer offers this data |
+| Other `4xx` | The source answered with this status |
 | `408` | The source did not answer in time |
 | `410` | The record was removed at the person's request |
 | `502` | The source's answer could not be read or decrypted; see `decrypt_failure` |
@@ -92,14 +112,15 @@ The source's own error text is never passed on, because it can name internal end
 ## Configuration
 
 Every setting is an environment variable, documented in `.env.example`. A blank variable
-means "use the default". The API needs these four to return data:
+means "use the default". The endpoints that work today need the first three:
 
 | Variable | Purpose |
 | --- | --- |
-| `UPSTREAM_BASE_URL` | Base URL that the endpoint paths are appended to |
-| `UPSTREAM_ORIGIN` | Origin and referer sent with upstream requests |
-| `UPSTREAM_DECRYPT_URL` | Endpoint that exchanges an encrypted payload for JSON |
+| `OPEN_DATA_BASE_URL` | Statistics portal: institutions, study programs, totals |
+| `UPSTREAM_ORIGIN` | Main site: study-field pages, and the origin sent with upstream requests |
 | `UPSTREAM_ROUTES_KEY` | Key that decrypts the endpoint paths |
+| `UPSTREAM_BASE_URL` | Withdrawn API: base URL of the remaining endpoints |
+| `UPSTREAM_DECRYPT_URL` | Withdrawn API: endpoint that exchanges an encrypted payload for JSON |
 
 `GET /api/` reports which upstreams a running deployment has configured.
 

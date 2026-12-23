@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     upstream_impersonate: str = "chrome"
     upstream_cookie: SecretStr = NO_SECRET
 
+    # Open statistics portal: institutions, study programs and national totals
+    open_data_base_url: BaseUrl = ""
+
     # Optional authenticated fallback upstream: each header name is paired with its value
     ridwaanhall_main_api: BaseUrl = ""
     ridwaanhall_api_x: str = ""

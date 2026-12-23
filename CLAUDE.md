@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Sivitas API: a read-only FastAPI service over Indonesian higher-education data, with a
-server-rendered playground at `/web`. It stores nothing; every data endpoint calls an upstream.
+server-rendered playground at `/web`. It stores nothing on disk; data endpoints call an upstream,
+and only the study-field lists are kept in memory, for an hour.
 
 ## Commands
 
@@ -20,6 +21,8 @@ uv lock --upgrade && uv sync               # upgrade dependencies
 - `app/core/middleware.py`: caller IP, availability gate, response headers.
 - `app/core/removals.py`: ids of people who asked to be removed.
 - `app/services/api_client.py`: all upstream HTTP. `fetch(route, *values)` is the only entry point.
+- `app/services/open_data.py`: readers for the open sources, used by `fetch` for the routes in
+  `OpenData.readers`. They return `data` plus extras; `fetch` turns their exceptions into errors.
 - `app/services/upstream_routes.py` and `.enc`: encrypted upstream paths.
 - `app/api/routes/*.py`: one module per domain. `app/api/common.py`: `respond` and `respond_person`.
 - `app/api/router.py`: `ROUTE_GROUPS`, the playground's labels per OpenAPI tag.
@@ -44,6 +47,8 @@ docs, comments, commit messages or API answers.
    removed records answer 410.
 3. Add the placeholder in `tests/conftest.py` and raise the count in
    `test_every_published_endpoint_answers`.
+4. For an open source, also add a reader in `open_data.py` and its answer in `OpenSource`
+   (`tests/conftest.py`). Fail with `UnreadableSource` rather than return partial data.
 
 The playground, sitemap and docs are built from the OpenAPI schema and need no change.
 
@@ -60,6 +65,10 @@ The playground, sitemap and docs are built from the OpenAPI schema and need no c
 
 ## Status
 
-Since December 2026 the upstream answers 404 on every path and its site requires human
-verification for data. Do not try to get around that check. Live data needs official access or
-another source.
+Since December 2026 the old upstream API answers 404 on every path. 21 of the 44 data endpoints
+read open sources instead (README, "Status"). The rest, including all lecturer and student data,
+is shown by the source only after human verification. Do not try to get around that check or reuse
+a browser session that passed it; that data needs official access.
+
+Institution ids are national codes and program ids are `<institution>-<program>`. The source's own
+ids change on every page view, so never store or accept them.

@@ -11,7 +11,7 @@ ProdiIdParam = Annotated[
     str,
     Path(
         title="Study Program ID",
-        description="Unique identifier of the study program (Prodi).",
+        description="Study program ID, `<university code>-<program code>`, the `id` in search results.",
         min_length=1,
     ),
 ]

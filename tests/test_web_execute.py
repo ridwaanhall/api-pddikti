@@ -122,7 +122,7 @@ def test_retired_stats_endpoints_are_gone() -> None:
         assert client.get(path).status_code == 404, path
 
 
-def test_every_published_endpoint_answers(monkeypatch) -> None:
+def test_every_published_endpoint_answers(monkeypatch, open_source) -> None:
     """Each endpoint uses a route name that exists and fills all of its values."""
     urls = []
 
@@ -138,13 +138,17 @@ def test_every_published_endpoint_answers(monkeypatch) -> None:
         return Answer()
 
     monkeypatch.setattr(api_client.session, "get", fake_get)
+    values = {"id_pt": "000001", "id_prodi": "000001-11111"}
     paths = client.get("/api/openapi.json").json()["paths"]
     api_paths = [path for path in paths if path.startswith("/api/") and path != "/api/"]
     for path in api_paths:
-        assert client.get(re.sub(r"{\w+}", "x", path)).status_code == 200, path
+        url = re.sub(r"{(\w+)}", lambda match: values.get(match[1], "x"), path)
+        assert client.get(url).status_code == 200, path
 
     upstream_urls = {url for url in urls if url.startswith("https://upstream.example.test/")}
-    assert len(api_paths) == len(upstream_urls) == 44
+    from_open_sources = 21
+    assert len(api_paths) == 44
+    assert len(upstream_urls) == 44 - from_open_sources
 
 
 def test_overview_reports_upstream_configuration() -> None:

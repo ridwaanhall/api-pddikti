@@ -20,7 +20,10 @@ KeywordParam = Annotated[
 @router.get(
     "/search/all/{keyword}/",
     summary="Search all entities",
-    description="Search universities, study programs, lecturers, and students in one request.",
+    description=(
+        "Search universities and study programs in one request. Lecturers and students "
+        "cannot be searched at the moment; `not_searched` names them."
+    ),
 )
 def search_all(keyword: KeywordParam):
     return respond("search.all", keyword)
